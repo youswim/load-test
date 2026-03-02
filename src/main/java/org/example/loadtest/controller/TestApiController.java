@@ -2,6 +2,7 @@ package org.example.loadtest.controller;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.admin.AdminClient;
 import org.example.loadtest.agent.MetricsCollectorAgent;
 import org.example.loadtest.agent.ResultReporterAgent;
 import org.example.loadtest.agent.ScenarioOrchestratorAgent;
@@ -10,6 +11,9 @@ import org.example.loadtest.model.TestStatus;
 import org.example.loadtest.store.InMemoryTestStore;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -20,6 +24,7 @@ public class TestApiController {
     private final ScenarioOrchestratorAgent orchestrator;
     private final MetricsCollectorAgent metricsCollector;
     private final ResultReporterAgent resultReporter;
+    private final AdminClient adminClient;
 
     @PostMapping("/start")
     public String start(@RequestBody KafkaTestConfig config) {
@@ -48,5 +53,18 @@ public class TestApiController {
     public Object getResult() {
         var finalSnapshot = metricsCollector.collect();
         return resultReporter.generateReport(finalSnapshot);
+    }
+
+    @GetMapping("/topics")
+    public List<String> getTopics() {
+        try {
+            return adminClient.listTopics().names().get().stream()
+                    .filter(name -> !name.startsWith("__"))   // 내부 토픽 제외
+                    .sorted()
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("Failed to list Kafka topics", e);
+            return Collections.emptyList();
+        }
     }
 }

@@ -275,6 +275,73 @@
             color: #721c24;
         }
 
+        /* Topic Autocomplete */
+        .topic-wrapper {
+            position: relative;
+        }
+
+        .topic-dropdown {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: white;
+            border: 1px solid #667eea;
+            border-top: none;
+            border-radius: 0 0 6px 6px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+            max-height: 220px;
+            overflow-y: auto;
+            z-index: 100;
+        }
+
+        .topic-dropdown.open {
+            display: block;
+        }
+
+        .topic-dropdown li {
+            list-style: none;
+            padding: 10px 12px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #333;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .topic-dropdown li:last-child {
+            border-bottom: none;
+        }
+
+        .topic-dropdown li:hover,
+        .topic-dropdown li.active {
+            background: #f0f3ff;
+            color: #667eea;
+        }
+
+        .topic-dropdown li mark {
+            background: none;
+            color: #667eea;
+            font-weight: 700;
+        }
+
+        .topic-dropdown .no-match {
+            padding: 10px 12px;
+            color: #999;
+            font-size: 13px;
+            font-style: italic;
+        }
+
+        .topic-loading {
+            padding: 10px 12px;
+            color: #999;
+            font-size: 13px;
+        }
+
+        #topicInput:focus {
+            border-radius: 6px 6px 0 0;
+        }
+
         @media (max-width: 1024px) {
             .container {
                 grid-template-columns: 1fr;
@@ -298,8 +365,13 @@
             <h1>Load Test Configuration</h1>
             <form id="testForm">
                 <div class="form-group">
-                    <label for="topic">Kafka Topic *</label>
-                    <input type="text" id="topic" name="topic" required placeholder="e.g., my-topic">
+                    <label for="topicInput">Kafka Topic *</label>
+                    <div class="topic-wrapper">
+                        <input type="text" id="topicInput" autocomplete="off" required placeholder="토픽 이름을 입력하세요..."
+                               oninput="onTopicInput()" onfocus="onTopicFocus()" onkeydown="onTopicKeydown(event)">
+                        <input type="hidden" id="topic" name="topic">
+                        <ul class="topic-dropdown" id="topicDropdown"></ul>
+                    </div>
                 </div>
 
                 <div class="form-group">
@@ -428,6 +500,105 @@
         let chart = null;
         let eventSource = null;
 
+        /* ── Topic Autocomplete ── */
+        let allTopics = [];
+        let topicsLoaded = false;
+        let activeIndex = -1;
+
+        async function loadTopics() {
+            if (topicsLoaded) return;
+            const dropdown = document.getElementById('topicDropdown');
+            dropdown.innerHTML = '<li class="topic-loading">토픽 목록을 불러오는 중...</li>';
+            dropdown.classList.add('open');
+            try {
+                const res = await fetch('/api/test/topics');
+                allTopics = await res.json();
+                topicsLoaded = true;
+            } catch (e) {
+                allTopics = [];
+            }
+            renderDropdown(document.getElementById('topicInput').value);
+        }
+
+        function renderDropdown(query) {
+            const dropdown = document.getElementById('topicDropdown');
+            activeIndex = -1;
+
+            const filtered = query.trim() === ''
+                ? allTopics
+                : allTopics.filter(t => t.toLowerCase().includes(query.toLowerCase()));
+
+            if (filtered.length === 0) {
+                dropdown.innerHTML = '<li class="no-match">일치하는 토픽이 없습니다</li>';
+            } else {
+                dropdown.innerHTML = filtered.map(t => {
+                    const highlighted = query.trim()
+                        ? t.replace(new RegExp(`(${escapeRegex(query)})`, 'gi'), '<mark>$1</mark>')
+                        : t;
+                    return `<li onclick="selectTopic('${t}')">${highlighted}</li>`;
+                }).join('');
+            }
+            dropdown.classList.add('open');
+        }
+
+        function selectTopic(name) {
+            document.getElementById('topicInput').value = name;
+            document.getElementById('topic').value = name;
+            closeDropdown();
+        }
+
+        function closeDropdown() {
+            document.getElementById('topicDropdown').classList.remove('open');
+            activeIndex = -1;
+        }
+
+        function onTopicFocus() {
+            loadTopics();
+        }
+
+        function onTopicInput() {
+            const val = document.getElementById('topicInput').value;
+            document.getElementById('topic').value = val;
+            if (!topicsLoaded) {
+                loadTopics();
+            } else {
+                renderDropdown(val);
+            }
+        }
+
+        function onTopicKeydown(e) {
+            const dropdown = document.getElementById('topicDropdown');
+            const items = dropdown.querySelectorAll('li:not(.no-match):not(.topic-loading)');
+            if (!dropdown.classList.contains('open') || items.length === 0) return;
+
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                activeIndex = Math.min(activeIndex + 1, items.length - 1);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                activeIndex = Math.max(activeIndex - 1, 0);
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (activeIndex >= 0) items[activeIndex].click();
+                return;
+            } else if (e.key === 'Escape') {
+                closeDropdown();
+                return;
+            }
+            items.forEach((el, i) => el.classList.toggle('active', i === activeIndex));
+            if (activeIndex >= 0) items[activeIndex].scrollIntoView({ block: 'nearest' });
+        }
+
+        function escapeRegex(str) {
+            return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+
+        // 드롭다운 외부 클릭 시 닫기
+        document.addEventListener('click', e => {
+            if (!e.target.closest('.topic-wrapper')) closeDropdown();
+        });
+
+        /* ── Headers ── */
         function addHeader() {
             const container = document.getElementById('headersContainer');
             const div = document.createElement('div');
