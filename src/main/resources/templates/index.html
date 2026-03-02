@@ -275,6 +275,60 @@
             color: #721c24;
         }
 
+        /* Preset Selector */
+        .preset-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #f0f3ff;
+            border: 1px solid #d0d8ff;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 24px;
+        }
+
+        .preset-bar label {
+            margin: 0;
+            white-space: nowrap;
+            color: #667eea;
+            font-weight: 700;
+            font-size: 13px;
+        }
+
+        .preset-select {
+            flex: 1;
+            padding: 8px 10px;
+            border: 1px solid #d0d8ff;
+            border-radius: 6px;
+            font-size: 14px;
+            background: white;
+            color: #333;
+            cursor: pointer;
+        }
+
+        .preset-select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn-apply-preset {
+            padding: 8px 16px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.2s;
+            flex: unset;
+        }
+
+        .btn-apply-preset:hover {
+            background: #5568d3;
+        }
+
         /* Topic Autocomplete */
         .topic-wrapper {
             position: relative;
@@ -364,6 +418,15 @@
         <div class="left-panel">
             <h1>Load Test Configuration</h1>
             <form id="testForm">
+                <!-- Preset Selector -->
+                <div class="preset-bar">
+                    <label>Preset</label>
+                    <select id="presetSelect" class="preset-select">
+                        <option value="">-- 프리셋 선택 --</option>
+                    </select>
+                    <button type="button" class="btn-apply-preset" onclick="applyPreset()">적용</button>
+                </div>
+
                 <div class="form-group">
                     <label for="topicInput">Kafka Topic *</label>
                     <div class="topic-wrapper">
@@ -499,6 +562,64 @@
         let tpsHistory = [];
         let chart = null;
         let eventSource = null;
+
+        /* ── Preset ── */
+        let presets = [];
+
+        async function loadPresets() {
+            try {
+                const res = await fetch('/api/test/presets');
+                presets = await res.json();
+                const sel = document.getElementById('presetSelect');
+                presets.forEach((p, i) => {
+                    const opt = document.createElement('option');
+                    opt.value = i;
+                    opt.textContent = p.name;
+                    sel.appendChild(opt);
+                });
+            } catch (e) {
+                console.warn('Failed to load presets', e);
+            }
+        }
+
+        function applyPreset() {
+            const idx = document.getElementById('presetSelect').value;
+            if (idx === '') return;
+            const preset = presets[parseInt(idx)];
+            if (!preset) return;
+
+            // 헤더 초기화 후 preset 헤더 삽입
+            const container = document.getElementById('headersContainer');
+            container.innerHTML = '';
+            if (preset.headers) {
+                Object.entries(preset.headers).forEach(([k, v]) => {
+                    const div = document.createElement('div');
+                    div.className = 'header-item';
+                    div.innerHTML = `
+                        <input type="text" placeholder="Header Key" class="header-key" value="${escapeHtml(k)}">
+                        <input type="text" placeholder="Header Value" class="header-value" value="${escapeHtml(v)}">
+                        <button type="button" class="btn-delete" onclick="this.parentElement.remove()">Delete</button>
+                    `;
+                    container.appendChild(div);
+                });
+            }
+
+            // payload 채우기
+            if (preset.payload) {
+                document.getElementById('payload').value = preset.payload;
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        // 페이지 로드 시 preset 목록 가져오기
+        loadPresets();
 
         /* ── Topic Autocomplete ── */
         let allTopics = [];

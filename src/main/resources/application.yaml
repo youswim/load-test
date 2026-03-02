@@ -15,3 +15,21 @@ spring:
       batch-size: 65536
       properties:
         linger.ms: 5
+
+load-test:
+  presets:
+    - name: "기본 요청"
+      headers:
+        Content-Type: application/json
+      payload: '{"message": "Hello Kafka", "timestamp": 0}'
+    - name: "주문 생성 이벤트"
+      headers:
+        Content-Type: application/json
+        X-Event-Type: order.created
+        X-App-Version: "1.0.0"
+      payload: '{"orderId": "ORDER-001", "userId": "USER-123", "amount": 99.99, "items": [{"sku": "ITEM-A", "qty": 2}]}'
+    - name: "사용자 활동 로그"
+      headers:
+        Content-Type: application/json
+        X-Event-Type: user.activity
+      payload: '{"userId": "USER-123", "action": "click", "page": "/home", "timestamp": 0}'

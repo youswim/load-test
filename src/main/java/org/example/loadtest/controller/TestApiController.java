@@ -6,7 +6,9 @@ import org.apache.kafka.clients.admin.AdminClient;
 import org.example.loadtest.agent.MetricsCollectorAgent;
 import org.example.loadtest.agent.ResultReporterAgent;
 import org.example.loadtest.agent.ScenarioOrchestratorAgent;
+import org.example.loadtest.config.PresetProperties;
 import org.example.loadtest.model.KafkaTestConfig;
+import org.example.loadtest.model.TestPreset;
 import org.example.loadtest.model.TestStatus;
 import org.example.loadtest.store.InMemoryTestStore;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +27,7 @@ public class TestApiController {
     private final MetricsCollectorAgent metricsCollector;
     private final ResultReporterAgent resultReporter;
     private final AdminClient adminClient;
+    private final PresetProperties presetProperties;
 
     @PostMapping("/start")
     public String start(@RequestBody KafkaTestConfig config) {
@@ -53,6 +56,11 @@ public class TestApiController {
     public Object getResult() {
         var finalSnapshot = metricsCollector.collect();
         return resultReporter.generateReport(finalSnapshot);
+    }
+
+    @GetMapping("/presets")
+    public List<TestPreset> getPresets() {
+        return presetProperties.getPresets();
     }
 
     @GetMapping("/topics")
