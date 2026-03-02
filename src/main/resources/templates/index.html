@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kafka Load Test</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .left-panel {
+            padding: 30px;
+            border-right: 1px solid #e0e0e0;
+            max-height: 100vh;
+            overflow-y: auto;
+        }
+
+        .right-panel {
+            padding: 30px;
+            max-height: 100vh;
+            overflow-y: auto;
+            background: #f9f9f9;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 28px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        input[type="text"],
+        input[type="number"],
+        textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus,
+        input[type="number"]:focus,
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 120px;
+            font-family: 'Monaco', 'Menlo', monospace;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-start {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-start:hover:not(:disabled) {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-stop {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        .btn-stop:hover:not(:disabled) {
+            background: #ee5a52;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(255, 107, 107, 0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .headers-container {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 10px;
+        }
+
+        .header-item {
+            display: grid;
+            grid-template-columns: 1fr 1fr auto;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: flex-end;
+        }
+
+        .header-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .header-item input {
+            margin-bottom: 0;
+        }
+
+        .btn-delete {
+            background: #ff6b6b;
+            color: white;
+            padding: 10px 12px;
+            font-size: 12px;
+        }
+
+        .btn-add-header {
+            background: #51cf66;
+            color: white;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .metrics-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .metrics-card h3 {
+            color: #333;
+            font-size: 14px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #999;
+        }
+
+        .metric-value {
+            font-size: 32px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: #999;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .metric-small {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .metric-small .metric-value {
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            position: relative;
+            height: 300px;
+        }
+
+        .lag-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .lag-table th {
+            background: #f5f5f5;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #555;
+            font-size: 12px;
+        }
+
+        .lag-table td {
+            padding: 12px;
+            border-top: 1px solid #f0f0f0;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-idle {
+            background: #e0e0e0;
+            color: #666;
+        }
+
+        .status-running {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-stopped {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        @media (max-width: 1024px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+
+            .left-panel {
+                border-right: none;
+                border-bottom: 1px solid #e0e0e0;
+            }
+
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Left Panel: Configuration -->
+        <div class="left-panel">
+            <h1>Load Test Configuration</h1>
+            <form id="testForm">
+                <div class="form-group">
+                    <label for="topic">Kafka Topic *</label>
+                    <input type="text" id="topic" name="topic" required placeholder="e.g., my-topic">
+                </div>
+
+                <div class="form-group">
+                    <label for="consumerGroup">Consumer Group (for lag monitoring)</label>
+                    <input type="text" id="consumerGroup" name="consumerGroup" placeholder="e.g., my-consumer-group">
+                </div>
+
+                <div class="form-group">
+                    <label for="virtualUsers">Virtual Users (messages/sec) *</label>
+                    <input type="number" id="virtualUsers" name="virtualUsers" min="1" value="100" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="rampUpSeconds">Ramp-up Time (seconds)</label>
+                    <input type="number" id="rampUpSeconds" name="rampUpSeconds" min="0" value="10">
+                </div>
+
+                <div class="form-group">
+                    <label for="durationSeconds">Test Duration (seconds) *</label>
+                    <input type="number" id="durationSeconds" name="durationSeconds" min="1" value="60" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="timeoutMs">Timeout (ms)</label>
+                    <input type="number" id="timeoutMs" name="timeoutMs" min="100" value="5000">
+                </div>
+
+                <div class="form-group">
+                    <label for="acks">Producer Acks</label>
+                    <input type="text" id="acks" name="acks" placeholder="0, 1, or all" value="1">
+                </div>
+
+                <div class="form-group">
+                    <label>Headers (Key-Value)</label>
+                    <div class="headers-container" id="headersContainer"></div>
+                    <button type="button" class="btn-add-header" onclick="addHeader()">+ Add Header</button>
+                </div>
+
+                <div class="form-group">
+                    <label for="payload">Payload (JSON) *</label>
+                    <textarea id="payload" name="payload" required>{"message": "Hello Kafka", "timestamp": 1234567890}</textarea>
+                </div>
+
+                <div class="button-group">
+                    <button type="button" class="btn-start" onclick="startTest()" id="startBtn">Start Test</button>
+                    <button type="button" class="btn-stop" onclick="stopTest()" id="stopBtn" disabled>Stop Test</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Right Panel: Real-time Metrics -->
+        <div class="right-panel">
+            <h1>Real-time Metrics</h1>
+
+            <div class="metrics-card">
+                <h3>Status</h3>
+                <span class="status-badge status-idle" id="statusBadge">IDLE</span>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-small">
+                    <div class="metric-label">Current TPS</div>
+                    <div class="metric-value" id="tpsValue">0</div>
+                </div>
+                <div class="metric-small">
+                    <div class="metric-label">Total Sent</div>
+                    <div class="metric-value" id="sentValue">0</div>
+                </div>
+                <div class="metric-small">
+                    <div class="metric-label">Success</div>
+                    <div class="metric-value" style="color: #51cf66;" id="successValue">0</div>
+                </div>
+                <div class="metric-small">
+                    <div class="metric-label">Failed</div>
+                    <div class="metric-value" style="color: #ff6b6b;" id="failedValue">0</div>
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-small">
+                    <div class="metric-label">P50 Latency</div>
+                    <div class="metric-value" id="p50Value">0</div>
+                    <div class="metric-label">ms</div>
+                </div>
+                <div class="metric-small">
+                    <div class="metric-label">P95 Latency</div>
+                    <div class="metric-value" id="p95Value">0</div>
+                    <div class="metric-label">ms</div>
+                </div>
+                <div class="metric-small">
+                    <div class="metric-label">P99 Latency</div>
+                    <div class="metric-value" id="p99Value">0</div>
+                    <div class="metric-label">ms</div>
+                </div>
+                <div class="metric-small">
+                    <div class="metric-label">Error Rate</div>
+                    <div class="metric-value" id="errorRateValue">0%</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="tpsChart"></canvas>
+            </div>
+
+            <div class="metrics-card">
+                <h3>Consumer Lag by Partition</h3>
+                <table class="lag-table">
+                    <thead>
+                        <tr>
+                            <th>Partition</th>
+                            <th>Lag</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lagTableBody">
+                        <tr>
+                            <td colspan="2" style="text-align: center; color: #999;">No consumer group configured</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tpsHistory = [];
+        let chart = null;
+        let eventSource = null;
+
+        function addHeader() {
+            const container = document.getElementById('headersContainer');
+            const div = document.createElement('div');
+            div.className = 'header-item';
+            div.innerHTML = `
+                <input type="text" placeholder="Header Key" class="header-key">
+                <input type="text" placeholder="Header Value" class="header-value">
+                <button type="button" class="btn-delete" onclick="this.parentElement.remove()">Delete</button>
+            `;
+            container.appendChild(div);
+        }
+
+        function getHeaders() {
+            const headers = {};
+            const items = document.querySelectorAll('.header-item');
+            items.forEach(item => {
+                const key = item.querySelector('.header-key')?.value;
+                const value = item.querySelector('.header-value')?.value;
+                if (key && value) {
+                    headers[key] = value;
+                }
+            });
+            return headers;
+        }
+
+        async function startTest() {
+            const form = {
+                topic: document.getElementById('topic').value,
+                consumerGroup: document.getElementById('consumerGroup').value,
+                virtualUsers: parseInt(document.getElementById('virtualUsers').value),
+                rampUpSeconds: parseInt(document.getElementById('rampUpSeconds').value),
+                durationSeconds: parseInt(document.getElementById('durationSeconds').value),
+                timeoutMs: parseInt(document.getElementById('timeoutMs').value),
+                acks: document.getElementById('acks').value,
+                headers: getHeaders(),
+                payload: document.getElementById('payload').value,
+                dynamicPayload: false
+            };
+
+            if (!form.topic || !form.durationSeconds) {
+                alert('Please fill required fields');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/test/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(form)
+                });
+
+                if (response.ok) {
+                    document.getElementById('startBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = false;
+                    tpsHistory = [];
+                    connectToMetricsStream();
+                }
+            } catch (error) {
+                console.error('Error starting test:', error);
+                alert('Failed to start test');
+            }
+        }
+
+        async function stopTest() {
+            try {
+                await fetch('/api/test/stop', { method: 'POST' });
+                document.getElementById('startBtn').disabled = false;
+                document.getElementById('stopBtn').disabled = true;
+                if (eventSource) {
+                    eventSource.close();
+                }
+            } catch (error) {
+                console.error('Error stopping test:', error);
+            }
+        }
+
+        function connectToMetricsStream() {
+            eventSource = new EventSource('/api/test/metrics/stream');
+            eventSource.onmessage = (e) => {
+                const data = JSON.parse(e.data);
+                updateMetrics(data);
+            };
+            eventSource.onerror = () => {
+                console.error('SSE connection error');
+                eventSource.close();
+            };
+        }
+
+        function updateMetrics(data) {
+            document.getElementById('tpsValue').textContent = data.currentTps.toFixed(2);
+            document.getElementById('sentValue').textContent = data.totalSent;
+            document.getElementById('successValue').textContent = data.totalSuccess;
+            document.getElementById('failedValue').textContent = data.totalFailed;
+            document.getElementById('p50Value').textContent = data.p50Ms;
+            document.getElementById('p95Value').textContent = data.p95Ms;
+            document.getElementById('p99Value').textContent = data.p99Ms;
+            document.getElementById('errorRateValue').textContent = data.errorRate.toFixed(2) + '%';
+
+            const statusMap = {
+                'IDLE': 'status-idle',
+                'RUNNING': 'status-running',
+                'STOPPING': 'status-running',
+                'STOPPED': 'status-stopped',
+                'FAILED': 'status-stopped'
+            };
+            document.getElementById('statusBadge').textContent = data.status;
+            document.getElementById('statusBadge').className = 'status-badge ' + (statusMap[data.status] || 'status-idle');
+
+            tpsHistory.push(data.currentTps);
+            if (tpsHistory.length > 60) {
+                tpsHistory.shift();
+            }
+
+            updateChart();
+            updateLagTable(data.partitionLag);
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('tpsChart');
+            if (!chart) {
+                chart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: Array.from({length: tpsHistory.length}, (_, i) => i),
+                        datasets: [{
+                            label: 'TPS',
+                            data: tpsHistory,
+                            borderColor: '#667eea',
+                            backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 0,
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: { display: true, text: 'Messages/sec' }
+                            }
+                        }
+                    }
+                });
+            } else {
+                chart.data.labels = Array.from({length: tpsHistory.length}, (_, i) => i);
+                chart.data.datasets[0].data = tpsHistory;
+                chart.update('none');
+            }
+        }
+
+        function updateLagTable(partitionLag) {
+            const tbody = document.getElementById('lagTableBody');
+            if (!partitionLag || Object.keys(partitionLag).length === 0) {
+                tbody.innerHTML = '<tr><td colspan="2" style="text-align: center; color: #999;">No consumer group configured</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            for (const [partition, lag] of Object.entries(partitionLag)) {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td>Partition ${partition}</td><td>${lag}</td>`;
+                tbody.appendChild(row);
+            }
+        }
+    </script>
+</body>
+</html>

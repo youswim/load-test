@@ -1,3 +1,17 @@
+server:
+  port: 8080
+
 spring:
   application:
-    name: load-test
+    name: kafka-load-test
+  thymeleaf:
+    cache: false
+  kafka:
+    bootstrap-servers: 192.168.55.195:29092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: "1"
+      batch-size: 65536
+      properties:
+        linger.ms: 5
